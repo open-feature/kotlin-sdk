@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.10.0](https://github.com/open-feature/kotlin-sdk/compare/v0.9.0...v0.10.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* FeatureProvider implementations must add a status accessor and an observe() method and emit an event for every status transition; a silent initialize no longer counts as success. See the README "Status ownership" section for the migration recipe.
+* **deps:** bump kotlin to 2.3.21 and coroutines to 1.11.0 ([#285](https://github.com/open-feature/kotlin-sdk/issues/285))
+
+### 🐛 Bug Fixes
+
+* move provider status tracking back to provider ([#262](https://github.com/open-feature/kotlin-sdk/issues/262)) ([116a4b1](https://github.com/open-feature/kotlin-sdk/commit/116a4b144b729360f5acce7ea7010635551f7e7c))
+
+
+### 🧹 Chore
+
+* **deps:** bump kotlin to 2.3.21 and coroutines to 1.11.0 ([#285](https://github.com/open-feature/kotlin-sdk/issues/285)) ([cd26ef2](https://github.com/open-feature/kotlin-sdk/commit/cd26ef2eefed748f8502bed452da8089f0088d1c))
+* **deps:** pin open-feature/.github action to 58bb286 ([#295](https://github.com/open-feature/kotlin-sdk/issues/295)) ([07f4621](https://github.com/open-feature/kotlin-sdk/commit/07f4621dc8926fc6e585187fff558cf00126cf78))
+* **deps:** update amannn/action-semantic-pull-request action to v6.1.2 ([#287](https://github.com/open-feature/kotlin-sdk/issues/287)) ([775a3e2](https://github.com/open-feature/kotlin-sdk/commit/775a3e2a5ca284b57e69dd918cc5400cc28a207a))
+* **deps:** update amannn/action-semantic-pull-request action to v6.1.3 ([#293](https://github.com/open-feature/kotlin-sdk/issues/293)) ([227f69c](https://github.com/open-feature/kotlin-sdk/commit/227f69c8a5fa9e73c34a701bf6f85a80476881b8))
+* **deps:** update amannn/action-semantic-pull-request action to v6.1.4 ([#294](https://github.com/open-feature/kotlin-sdk/issues/294)) ([b9816de](https://github.com/open-feature/kotlin-sdk/commit/b9816de095bdfad33647b582537eedb855854857))
+* **deps:** update plugin org.jetbrains.dokka to v2.3.0 ([#288](https://github.com/open-feature/kotlin-sdk/issues/288)) ([8dba48a](https://github.com/open-feature/kotlin-sdk/commit/8dba48adefdc6850bf8effac0d30d4af4e1ecfad))
+* standardize/update release please config ([#276](https://github.com/open-feature/kotlin-sdk/issues/276)) ([8d727fb](https://github.com/open-feature/kotlin-sdk/commit/8d727fbead4b8d8bc66dc271ad35de1ece603a8b))
+
 ## [0.9.0](https://github.com/open-feature/kotlin-sdk/compare/v0.8.0...v0.9.0) (2026-09-25)
 
 
