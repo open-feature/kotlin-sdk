@@ -29,6 +29,7 @@ jobs:
       release_created: ${{ steps.release.outputs.releases_created }}
 
   kotlin-release:
+    environment: publish
     needs: release-please
     runs-on: macos-latest
     if: ${{ fromJSON(needs.release-please.outputs.release_created || false) }}
