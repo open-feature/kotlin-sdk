@@ -29,6 +29,7 @@ jobs:
       release_created: ${{ steps.release.outputs.releases_created }}
 
   kotlin-release:
+    environment: publish
     needs: release-please
     runs-on: macos-latest
     if: ${{ fromJSON(needs.release-please.outputs.release_created || false) }}
@@ -39,14 +40,17 @@ jobs:
       - name: Configure GPG Key
         run: |
           echo -n "$GPG_SIGNING_KEY" | gpg --import
-          gpg --pinentry-mode=loopback --export-secret-key 08C5EC5C > ~/.gnupg/secring.gpg
+          # short id of the imported key, so the workflow doesn't depend on a specific key
+          key_id=$(gpg --list-secret-keys --with-colons | awk -F: '/^sec/ { print substr($5, 9); exit }')
+          echo "GPG_KEY_ID=$key_id" >> "$GITHUB_ENV"
+          gpg --pinentry-mode=loopback --export-secret-key "$key_id" > ~/.gnupg/secring.gpg
         env:
           GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
 
       - name: Add signing secrets to gradle.properties
         run: |
           mkdir -p ~/.gradle/
-          echo "signing.keyId=08C5EC5C" >> ~/.gradle/gradle.properties
+          echo "signing.keyId=$GPG_KEY_ID" >> ~/.gradle/gradle.properties
           echo "signing.secretKeyRingFile=$HOME/.gnupg/secring.gpg" >> ~/.gradle/gradle.properties
           echo "signing.password=$GPG_SIGNING_KEY_PASSWORD" >> ~/.gradle/gradle.properties
         env:
