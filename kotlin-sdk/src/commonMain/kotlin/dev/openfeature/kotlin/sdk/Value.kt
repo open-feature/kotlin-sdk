@@ -2,6 +2,7 @@
 
 package dev.openfeature.kotlin.sdk
 
+import kotlin.jvm.JvmStatic
 import kotlin.time.ExperimentalTime
 
 sealed interface Value {
@@ -40,6 +41,7 @@ sealed interface Value {
                 }
             }
 
+            @JvmStatic
             operator fun invoke(structure: Map<kotlin.String, Value>): Structure {
                 val deepCopiedStructure = structure.mapValues { (_, value) -> deepCopyValue(value) }
                 return Structure(deepCopiedStructure)
@@ -57,6 +59,7 @@ sealed interface Value {
                 }
             }
 
+            @JvmStatic
             operator fun invoke(list: kotlin.collections.List<Value>): List {
                 val deepCopiedList = list.map { value -> deepCopyValue(value) }
                 return List(deepCopiedList)

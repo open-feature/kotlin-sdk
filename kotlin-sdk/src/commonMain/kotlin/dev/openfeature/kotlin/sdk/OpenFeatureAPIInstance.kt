@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.jvm.JvmOverloads
 
 private const val LOGGER_NAME = "OpenFeatureAPI"
 
@@ -46,6 +47,11 @@ private const val LOGGER_NAME = "OpenFeatureAPI"
 @Suppress("TooManyFunctions")
 open class OpenFeatureAPIInstance internal constructor() {
     private val logger = LoggerFactory.getLogger(LOGGER_NAME)
+    private val callbackScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, error ->
+            logger.warn({ "Java callback failed" }, throwable = error)
+        }
+    )
     private val stateLock = SynchronizedObject()
 
     /**
@@ -157,6 +163,7 @@ open class OpenFeatureAPIInstance internal constructor() {
      * @param initialContext the initial [EvaluationContext] for provider initialization
      * @throws IllegalStateException if the provider is bound to another instance or is still shutting down
      */
+    @JvmOverloads
     fun setProvider(
         provider: FeatureProvider,
         dispatcher: CoroutineDispatcher = Dispatchers.Default,
@@ -186,6 +193,11 @@ open class OpenFeatureAPIInstance internal constructor() {
         val swap = swapProvider(provider, initialContext, dispatcher)
         swap.retirement?.join()
         swap.initialization.joinPropagatingCancellation()
+    }
+
+    /** Java-friendly callback variant of [setProviderAndWait]. */
+    fun setProviderAndWait(provider: FeatureProvider, callback: CompletionCallback) {
+        launchCallback(callback) { setProviderAndWait(provider) }
     }
 
     /** The two pieces of work a swap starts: initializing the new provider, retiring the old one. */
@@ -256,6 +268,11 @@ open class OpenFeatureAPIInstance internal constructor() {
         retire(previous).join()
     }
 
+    /** Java-friendly callback variant of [clearProvider]. */
+    fun clearProvider(callback: CompletionCallback) {
+        launchCallback(callback) { clearProvider() }
+    }
+
     /**
      * Retires a replaced registration: stops its lifecycle work, then shuts down and unbinds the
      * provider away from the caller's thread, since `shutdown` releases resources and threads.
@@ -298,6 +315,14 @@ open class OpenFeatureAPIInstance internal constructor() {
      */
     suspend fun setEvaluationContextAndWait(evaluationContext: EvaluationContext) {
         updateContext(evaluationContext).joinPropagatingCancellation()
+    }
+
+    /** Java-friendly callback variant of [setEvaluationContextAndWait]. */
+    fun setEvaluationContextAndWait(
+        evaluationContext: EvaluationContext,
+        callback: CompletionCallback
+    ) {
+        launchCallback(callback) { setEvaluationContextAndWait(evaluationContext) }
     }
 
     /**
@@ -403,6 +428,7 @@ open class OpenFeatureAPIInstance internal constructor() {
     /**
      * Get a [Client] for this instance.
      */
+    @JvmOverloads
     fun getClient(name: String? = null, version: String? = null): Client {
         return OpenFeatureClient(this, name, version)
     }
@@ -429,6 +455,21 @@ open class OpenFeatureAPIInstance internal constructor() {
         clearProvider()
     }
 
+    /** Java-friendly callback variant of [shutdown]. */
+    fun shutdown(callback: CompletionCallback) {
+        launchCallback(callback) { shutdown() }
+    }
+
+    /** Java-friendly global provider event handler; cancel the subscription to remove it. */
+    fun addHandler(handler: ProviderEventHandler): EventSubscription =
+        observe().addHandler(eventType = null, handler = handler)
+
+    /** Registers a handler for one provider event type; cancel the subscription to remove it. */
+    fun addHandler(
+        eventType: ProviderEventType,
+        handler: ProviderEventHandler
+    ): EventSubscription = observe().addHandler(eventType, handler)
+
     /**
      * Get the current [OpenFeatureStatus] of this instance, as reported by its provider.
      */
@@ -443,6 +484,18 @@ open class OpenFeatureAPIInstance internal constructor() {
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(): Flow<OpenFeatureProviderEvents> =
         providerRegistrations.flatMapLatest { it.provider.observe() }
+
+    private fun launchCallback(callback: CompletionCallback, operation: suspend () -> Unit) {
+        callbackScope.launch {
+            val error = try {
+                operation()
+                null
+            } catch (failure: Throwable) {
+                failure
+            }
+            callback.onComplete(error)
+        }
+    }
 
     /**
      * Claims [provider] for this instance. Called with [stateLock] held.

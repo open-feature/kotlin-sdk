@@ -362,6 +362,10 @@ A provider reports every status transition as an event — that is how the SDK k
 
 Please refer to the documentation of the provider you're using to see what additional events are supported.
 
+Kotlin callers can collect provider events as a `Flow`. Java callers can register a handler on the API or
+a client and cancel the returned subscription when they no longer need it. Event handlers remain active
+when the provider changes.
+
 Example usage:
 ```kotlin
 viewModelScope.launch {
@@ -379,7 +383,40 @@ viewModelScope.launch {
 }
 ```
 
-<!-- (It's only possible to observe events from the global `OpenFeatureAPI`, until multiple providers are supported) -->
+### Java interoperability
+
+The SDK keeps the suspending Kotlin API and adds callback variants for Java. Lifecycle callbacks and event
+handlers run asynchronously on `Dispatchers.Default`.
+
+```java
+OpenFeatureAPIInstance api = OpenFeatureAPI.OpenFeatureAPI;
+Client client = api.getClient();
+
+EventSubscription subscription = client.addHandler(
+    ProviderEventType.PROVIDER_READY,
+    event -> System.out.println("Provider is ready")
+);
+
+// provider is your FeatureProvider implementation.
+api.setProviderAndWait(provider, error -> {
+    if (error != null) {
+        error.printStackTrace();
+    }
+});
+
+// Remove this handler when the client no longer needs it.
+subscription.cancel();
+api.shutdown(error -> {
+    if (error != null) {
+        error.printStackTrace();
+    }
+});
+```
+
+`setEvaluationContextAndWait`, `clearProvider`, and `shutdown` also accept a `CompletionCallback`. For a
+provider implemented in Java, extend `CallbackFeatureProvider` to implement lifecycle work with callbacks
+and publish status transitions with `emitEvent`. The provider still implements metadata and the synchronous
+evaluation methods.
 
 ### Multi-Provider
 

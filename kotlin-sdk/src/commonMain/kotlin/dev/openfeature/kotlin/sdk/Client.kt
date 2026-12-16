@@ -15,5 +15,15 @@ interface Client : Features, Tracking {
      */
     fun observe(): Flow<OpenFeatureProviderEvents>
 
+    /** Adds a Java-friendly handler for all provider events. Cancel its subscription to remove it. */
+    fun addHandler(handler: ProviderEventHandler): EventSubscription =
+        observe().addHandler(eventType = null, handler = handler)
+
+    /** Adds a Java-friendly handler for one provider event type. Cancel its subscription to remove it. */
+    fun addHandler(
+        eventType: ProviderEventType,
+        handler: ProviderEventHandler
+    ): EventSubscription = observe().addHandler(eventType, handler)
+
     fun addHooks(hooks: List<Hook<*>>)
 }
