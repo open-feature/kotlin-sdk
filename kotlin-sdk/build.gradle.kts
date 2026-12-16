@@ -26,6 +26,7 @@ kotlin {
             compileTaskProvider.configure {
                 compilerOptions {
                     jvmTarget.set(JvmTarget.JVM_11)
+                    freeCompilerArgs.add("-Xjvm-default=all-compatibility")
                 }
             }
         }
@@ -35,6 +36,7 @@ kotlin {
             compileTaskProvider.configure {
                 compilerOptions {
                     jvmTarget.set(JvmTarget.JVM_11)
+                    freeCompilerArgs.add("-Xjvm-default=all-compatibility")
                 }
             }
         }
@@ -57,7 +59,7 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+            api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
             implementation("org.jetbrains.kotlinx:kotlinx-collections-immutable:0.4.0")
             implementation("org.jetbrains.kotlinx:atomicfu:0.33.0")
         }
@@ -67,6 +69,11 @@ kotlin {
             implementation("org.jetbrains.kotlinx:atomicfu:0.33.0")
         }
     }
+}
+
+tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {
+    sourceCompatibility = JavaVersion.VERSION_11.toString()
+    targetCompatibility = JavaVersion.VERSION_11.toString()
 }
 
 android {

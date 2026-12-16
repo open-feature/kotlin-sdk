@@ -4,6 +4,10 @@ import dev.openfeature.kotlin.sdk.events.OpenFeatureProviderEvents
 import dev.openfeature.kotlin.sdk.exceptions.ErrorCode
 import dev.openfeature.kotlin.sdk.helpers.DoSomethingProvider
 import dev.openfeature.kotlin.sdk.helpers.OverlyEmittingProvider
+import dev.openfeature.kotlin.sdk.helpers.TrackedProvider
+import kotlinx.atomicfu.atomic
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -13,9 +17,14 @@ import kotlinx.coroutines.flow.toCollection
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -206,4 +215,109 @@ class ProviderEventingTests {
             configurationChangedEvents
         )
     }
+
+    @Test
+    fun lifecycleOperationsCanBeAwaitedWithCallbacks() = runTest {
+        fun callbackResult(start: (CompletionCallback) -> Unit): CompletableDeferred<Throwable?> {
+            val result = CompletableDeferred<Throwable?>()
+            start(CompletionCallback { error -> result.complete(error) })
+            return result
+        }
+
+        assertNull(
+            callbackResult { OpenFeatureAPI.setProviderAndWait(NoOpProvider(), it) }.awaitInBackground()
+        )
+        assertNull(
+            callbackResult {
+                OpenFeatureAPI.setEvaluationContextAndWait(ImmutableContext("java"), it)
+            }.awaitInBackground()
+        )
+        assertNull(
+            callbackResult { OpenFeatureAPI.clearProvider(it) }.awaitInBackground()
+        )
+        assertNull(
+            callbackResult { OpenFeatureAPI.shutdown(it) }.awaitInBackground()
+        )
+    }
+
+    @Test
+    fun callbackLifecycleReportsSynchronousRegistrationErrors() = runTest {
+        val first = OpenFeatureAPIInstance()
+        val second = OpenFeatureAPIInstance()
+        val provider = NoOpProvider()
+
+        val firstResult = CompletableDeferred<Throwable?>()
+        first.setProviderAndWait(provider, CompletionCallback { firstResult.complete(it) })
+        assertNull(firstResult.awaitInBackground())
+
+        val secondResult = CompletableDeferred<Throwable?>()
+        second.setProviderAndWait(provider, CompletionCallback { secondResult.complete(it) })
+        assertIs<IllegalStateException>(secondResult.awaitInBackground())
+
+        first.shutdown()
+        second.shutdown()
+    }
+
+    @Test
+    fun apiAndClientCanRegisterCallbackHandlersForProviderEvents() = runTest {
+        OpenFeatureAPI.setProviderAndWait(NoOpProvider())
+
+        val apiEvent = CompletableDeferred<OpenFeatureProviderEvents>()
+        val apiSubscription = OpenFeatureAPI.addHandler(ProviderEventType.PROVIDER_READY) {
+            apiEvent.complete(it)
+        }
+        assertIs<OpenFeatureProviderEvents.ProviderReady>(
+            apiEvent.awaitInBackground()
+        )
+
+        val clientEvent = CompletableDeferred<OpenFeatureProviderEvents>()
+        val clientSubscription = OpenFeatureAPI.getClient().addHandler {
+            clientEvent.complete(it)
+        }
+        assertIs<OpenFeatureProviderEvents.ProviderReady>(
+            clientEvent.awaitInBackground()
+        )
+
+        apiSubscription.cancel()
+        clientSubscription.cancel()
+        OpenFeatureAPI.shutdown()
+    }
+
+    @Test
+    fun callbackHandlersFilterEventsContinueAfterErrorsAndCanBeCancelled() = runTest {
+        val provider = object : TrackedProvider() {}
+        OpenFeatureAPI.setProviderAndWait(provider)
+
+        val firstEvent = CompletableDeferred<OpenFeatureProviderEvents>()
+        val eventAfterCancellation = CompletableDeferred<OpenFeatureProviderEvents>()
+        val successfulCalls = atomic(0)
+        val failingSubscription = OpenFeatureAPI.addHandler(ProviderEventType.PROVIDER_STALE) {
+            error("Application handler failure")
+        }
+        val successfulSubscription = OpenFeatureAPI.addHandler(ProviderEventType.PROVIDER_STALE) { event ->
+            if (successfulCalls.incrementAndGet() == 1) {
+                firstEvent.complete(event)
+            } else {
+                eventAfterCancellation.complete(event)
+            }
+        }
+
+        provider.emit(OpenFeatureProviderEvents.ProviderStale())
+        assertIs<OpenFeatureProviderEvents.ProviderStale>(firstEvent.awaitInBackground())
+
+        failingSubscription.cancel()
+        successfulSubscription.cancel()
+        provider.emit(OpenFeatureProviderEvents.ProviderStale())
+        assertNull(
+            withContext(Dispatchers.Default) {
+                withTimeoutOrNull(100L) { eventAfterCancellation.await() }
+            }
+        )
+        OpenFeatureAPI.shutdown()
+    }
 }
+
+private suspend fun <T> CompletableDeferred<T>.awaitInBackground(timeoutMillis: Long = 5_000L): T =
+    withContext(Dispatchers.Default) {
+        withTimeout(timeoutMillis) { await() }
+    }
