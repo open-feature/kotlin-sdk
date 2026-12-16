@@ -3,6 +3,7 @@ package dev.openfeature.kotlin.sdk
 import dev.openfeature.kotlin.sdk.events.OpenFeatureProviderEvents
 import dev.openfeature.kotlin.sdk.logging.LoggerFactory
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -41,7 +42,8 @@ internal fun Flow<OpenFeatureProviderEvents>.addHandler(
 ): EventSubscription {
     val parentJob = SupervisorJob()
     val scope = CoroutineScope(parentJob + Dispatchers.Default)
-    scope.launch {
+    // Subscribe before returning so an immediate event cannot race registration.
+    scope.launch(start = CoroutineStart.UNDISPATCHED) {
         collect { event ->
             if (eventType == null || eventType.matches(event)) {
                 try {

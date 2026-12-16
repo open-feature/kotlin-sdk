@@ -12,6 +12,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.toCollection
 import kotlinx.coroutines.launch
@@ -281,6 +282,20 @@ class ProviderEventingTests {
         apiSubscription.cancel()
         clientSubscription.cancel()
         OpenFeatureAPI.shutdown()
+    }
+
+    @Test
+    fun callbackHandlerSubscribesBeforeRegistrationReturns() = runTest {
+        val events = MutableSharedFlow<OpenFeatureProviderEvents>()
+        val received = CompletableDeferred<OpenFeatureProviderEvents>()
+        val subscription = events.addHandler(null) { received.complete(it) }
+        try {
+            assertEquals(1, events.subscriptionCount.value)
+            events.emit(OpenFeatureProviderEvents.ProviderReady())
+            assertIs<OpenFeatureProviderEvents.ProviderReady>(received.awaitInBackground())
+        } finally {
+            subscription.cancel()
+        }
     }
 
     @Test

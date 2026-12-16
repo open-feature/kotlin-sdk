@@ -41,6 +41,7 @@ abstract class CallbackFeatureProvider : FeatureProvider {
         initialContext: EvaluationContext?,
         callback: CompletionCallback
     ) {
+        emitEvent(OpenFeatureProviderEvents.ProviderReady())
         callback.onComplete(null)
     }
 
